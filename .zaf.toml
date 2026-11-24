@@ -45,7 +45,7 @@ tests = "sh scripts/zaf-tests.sh {name}"
 
 # The teams pack, installed from the ways marketplace on GitHub (ProgrammingCheetah/ways).
 [pack]
-tag = "2.0.0"
+tag = "2.5.0"
 
 [runners.claude]
 command = "claude -p {prompt} --model {model} --add-dir {root}"
@@ -57,32 +57,38 @@ effort = "high"
 profile = "lean"
 turns = 60
 
-[roles.team]
-model = "opus"
-effort = "xhigh"
-profile = "build"
-turns = 200
-batch = 4
+# The roles the 2.5 phase actions run as, at zaf's standard values. The machine actions' groups
+# name them, so each needs a table here for `zaf doctor` to accept the group.
+[roles.implement]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 150
 
-# The machine actions' groups name these roles (`release`, and the phase roles `implement` and
-# `fix`), so each needs a table here for `zaf doctor` to accept the group.
+[roles.fix]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 150
+
+[roles.merge]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 1
+
 [roles.release]
 model = "opus"
 effort = "xhigh"
 profile = "build"
 turns = 200
 
-[roles.implement]
-model = "sonnet"
-effort = "high"
-profile = "lean"
-turns = 60
-
-[roles.fix]
-model = "sonnet"
-effort = "high"
-profile = "lean"
-turns = 60
+[roles.team]
+model = "opus"
+effort = "xhigh"
+profile = "build"
+turns = 200
+batch = 4
 
 # CodeQL (default setup) and CodeRabbit run on PRs into main only, so neither is a slice step.
 [check.pr]
