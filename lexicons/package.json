@@ -7,7 +7,7 @@
   },
   "type": "commonjs",
   "devDependencies": {
-    "@atproto/lexicon": "^0.7.17"
+    "@atproto/lexicon": "^0.7.22"
   },
   "private": true
 }
