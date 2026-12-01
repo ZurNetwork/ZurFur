@@ -96,11 +96,11 @@ if [ "$empty" != "true" ]; then
 fi
 
 # A slice that changes nothing against its base has nothing to publish: an empty pull request would
-# read as work done. Its own commits are those reachable from the working copy and not from the
-# base, so a base that moved on since the slice opened does not count as a change; a commit that
-# changes no file (an empty one, a clean merge) is none either.
-changed=$(cd "$dir" && jj --no-pager --color=never log --no-graph \
-    -r "(bookmarks(exact:\"$ZAF_BASE\")..@) ~ empty()" -T 'commit_id ++ "\n"') || exit 2
+# read as work done. The change is the whole slice's, from the newest base commit it holds to the
+# working copy, so a base that moved on since does not count, and neither does a commit a later
+# one undoes.
+changed=$(cd "$dir" && jj --no-pager --color=never diff --summary \
+    --from "latest(heads(::bookmarks(exact:\"$ZAF_BASE\") & ::@))" --to @) || exit 2
 if [ -z "$changed" ]; then
     echo "nothing to publish: $ZAF_SLICE has no change against $ZAF_BASE" >&2
     exit 1

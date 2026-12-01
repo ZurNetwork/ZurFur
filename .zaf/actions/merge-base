@@ -183,6 +183,10 @@ if [ "$keep" = "yes" ]; then
         echo "resolve those paths in the workspace; nothing was pushed" >&2
         exit 1
     fi
+    # Read again: work saved while the fetch and the rebase ran must stay uncommitted too.
+    if ! empty=$(jj_run log --no-graph -r @ -T empty); then
+        exit 2
+    fi
     if [ "$empty" = "true" ]; then
         # Nothing rode along: the merge is committed and the bookmark follows, as without --keep.
         jj_run new || exit 2

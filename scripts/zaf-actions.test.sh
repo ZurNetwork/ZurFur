@@ -4,7 +4,8 @@
 # push), and the task-branch check of `commit`, `push`, `pr-open`,
 # `workspace-open`, `workspace-drop` and `merge-base` (main and the integration
 # branch are refused before anything runs), `merge-base --probe` (it answers
-# and keeps nothing) and `workspace-drop`'s symbolic-link check. The push fixtures
+# and keeps nothing), `slice-pr`'s net-change check and `workspace-drop`'s
+# symbolic-link check. The push fixtures
 # use a scratch jj repo and a local bare origin, never the real one, and a
 # copy of `push` whose build slot is a stub, so a gate that already holds a
 # slot never waits on another. Run directly, or via `just scripts-test`.
@@ -177,6 +178,21 @@ expect "merge-base --probe passes a clean merge" 0 "" merge-base "$slice" base -
 (cd "$root" && jj new base -m "base conflicts" >/dev/null 2>&1 && echo theirs >work.txt && jj commit -m "base conflicts" >/dev/null 2>&1 && jj bookmark set base -r @- >/dev/null 2>&1)
 expect "merge-base --probe names a conflict" 1 "work.txt" merge-base "$slice" base --probe
 [ "$(slice_head)" = "$before" ] && ok "a conflicted probe leaves the slice's head" || fail "a conflicted probe leaves the slice's head" "head at $(slice_head)"
+
+# slice-pr publishes only a net change against the base: a commit a later one
+# undoes is none, and a real change reaches `push` (the stub zaf, which fails).
+undone=feature/release-0.3-1-6
+undone_dir="$root/.zaf/workspaces/$undone"
+printf '[board]\nrepo = "example/board"\n' >"$root/.zaf.toml"
+(cd "$root" && jj workspace add --name "$undone" -r base "$undone_dir" >/dev/null 2>&1)
+(cd "$undone_dir" && echo x >undone.txt && jj commit -m "add" >/dev/null 2>&1 && rm undone.txt && jj commit -m "undo" >/dev/null 2>&1)
+slice_pr() {
+    name="$1" want="$2" text="$3"
+    ZAF_SLICE="$undone" ZAF_BASE=base ZAF_TASK_TITLE=title expect "$name" "$want" "$text" slice-pr 7
+}
+slice_pr "slice-pr refuses a slice whose commits undo each other" 1 "has no change against base"
+(cd "$undone_dir" && echo y >kept.txt && jj commit -m "keep" >/dev/null 2>&1)
+slice_pr "slice-pr takes a real change on to push" 1 "zaf stub: do push $undone"
 
 # workspace-drop removes nothing through a symbolic link in the slice's path.
 linked=feature/release-0.3-1-5
