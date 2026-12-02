@@ -1,5 +1,5 @@
 #!/bin/sh
-# zaf description: commit a slice's work in its jj workspace as `[release-<version>] <message>` ending with the Co-Authored-By line, move the slice's bookmark onto the commit and hand back the commit id; with --empty, commit nothing but the message on the latest commit
+# zaf description: commit a slice's work in its jj workspace as `[release-<version>] <message>` ending with the Co-Authored-By line, move the slice's bookmark onto the commit and hand back the commit id; with --empty, add a new commit that holds only the message, on top of the latest one
 # zaf 1: refused: the arguments are not <slice> <message> [--empty], ZAF_VERSION is unset or not a version, nothing to commit, the slice has no jj workspace, or the slice name leaves the workspaces directory or is not a task branch or is the base; with --empty, the workspace holds uncommitted work or its latest commit is already empty
 # zaf 2: a backend failed (jj is missing or refused)
 # zaf mode: 750

@@ -163,7 +163,8 @@ if [ "$keep" = "yes" ]; then
         # Nothing committed of its own: the working copy moves onto the base's tip.
         jj_run rebase -r @ -d "$base_revset" || exit 2
     else
-        jj_run rebase -r @ -d "parents(@)" -d "$base_revset" || exit 2
+        # `heads` drops a base merged in earlier and not yet committed, so it is no third parent.
+        jj_run rebase -r @ -d "heads(parents(@) | $base_revset)" || exit 2
     fi
     if ! description=$(jj_run log --no-graph -r @ -T description); then
         exit 2

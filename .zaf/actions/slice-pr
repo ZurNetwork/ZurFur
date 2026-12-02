@@ -1,7 +1,7 @@
 #!/bin/sh
 # zaf description: publish a task's slice: `commit` what is left (skipped when nothing is), refuse a slice with no change against its base, `push`, then `pr-open` against the base titled `[release-<version>] <title> (<board>#<task>)`, its body a reference to the task, handing back the pull request number
 # zaf 1: refused: the arguments are not <task>, nothing to publish (the slice has no change against its base, or still holds a conflict a `sync-base` merge left, so nothing is pushed and no pull request opened), or a step refused (the slice is not open or its name is not a task branch, jj-push.sh or the private-papers check stopped the push, the push would rewrite a pushed commit, the remote has work the slice lacks, or the forge refused)
-# zaf 2: a backend failed (jj or gh is missing or refused, or a step did not run (it exited 125) or ended with a code `slice-pr` does not know), or the manifest names no [board] repo
+# zaf 2: a backend failed (jj or the forge is missing or refused, or a step did not run (it exited 125) or ended with a code `slice-pr` does not know), or the manifest names no [board] repo
 # zaf mode: 750
 # zaf group: team, release, implement, fix
 # zaf target: task
@@ -69,6 +69,21 @@ body="Refs $board#$task."
 
 # `commit` and `pr-open` each put the release in front, as `[release-<version>] `.
 title="$ZAF_TASK_TITLE ($board#$task)"
+
+# The slice's name is a relative path of plain parts below the workspaces directory, as `commit`
+# reads it: jj runs in that directory here before `commit` checks the name.
+case "/$ZAF_SLICE/" in
+    *//* | */./* | */../*)
+        echo "slice name $ZAF_SLICE is not a relative path inside the workspaces directory" >&2
+        exit 1
+        ;;
+esac
+case $ZAF_SLICE in
+    /* | -* | *[!A-Za-z0-9._/+-]*)
+        echo "slice name $ZAF_SLICE is not a relative path inside the workspaces directory" >&2
+        exit 1
+        ;;
+esac
 dir=$ZAF_ROOT/.zaf/workspaces/$ZAF_SLICE
 
 # Any jj workspace at the slice's path is the slice's, as `commit` reads it.

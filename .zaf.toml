@@ -103,12 +103,14 @@ steps = ["ci"]
 # also catches a few commit messages that hold "push"; that is known and accepted. `jj util exec`
 # runs any program, and flags can sit between `util` and `exec`, so `jj util` is denied whole:
 # instances have no use for any of it. The `gh api` lines are a
-# raw merge through the REST endpoint (`.../pulls/<n>/merge`) or the GraphQL mutation.
+# raw merge through the REST endpoint (`.../pulls/<n>/merge`) or the GraphQL mutation, and
+# `zaf forge merge` is the merge `pr-merge` runs after its checks, refused when called bare.
 [forbidden]
 commands = [
     "gh pr merge",
     "gh api *pulls/*/merge",
     "gh api *mergePullRequest*",
+    "zaf forge merge",
     "zaf do pr-merge",
     "zaf do --tier machine pr-merge",
     "zaf do --more pr-merge",

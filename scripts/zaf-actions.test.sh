@@ -77,6 +77,14 @@ expect "push refuses the base" 1 "is the base" push feature/release-0-3-1
 expect "commit refuses the base" 1 "is the base" commit feature/release-0-3-1 message
 unset ZAF_BASE ZAF_VERSION
 
+# workspace-drop removes nothing through a symbolic link in the slice's path;
+# the check comes before any jj call, so it runs where jj is missing too.
+linked=feature/release-0.3-1-5
+mkdir -p "$tmp/target/.jj" "$tmp/root/.zaf/workspaces/feature"
+ln -s "$tmp/target" "$tmp/root/.zaf/workspaces/$linked"
+expect "workspace-drop refuses a symbolic link" 1 "is a symbolic link" workspace-drop "$linked"
+[ -d "$tmp/target/.jj" ] && ok "the link's target stays" || fail "the link's target stays" "$tmp/target is gone"
+
 if ! command -v jj >/dev/null 2>&1; then
     echo "skip (no jj): the push fixtures"
     [ "$failures" -eq 0 ] || exit 1
@@ -191,14 +199,21 @@ slice_pr() {
     ZAF_SLICE="$undone" ZAF_BASE=base ZAF_TASK_TITLE=title expect "$name" "$want" "$text" slice-pr 7
 }
 slice_pr "slice-pr refuses a slice whose commits undo each other" 1 "has no change against base"
+ZAF_SLICE=../.. ZAF_BASE=base ZAF_TASK_TITLE=title expect "slice-pr refuses a slice name that leaves the workspaces directory" 1 "is not a relative path" slice-pr 7
 (cd "$undone_dir" && echo y >kept.txt && jj commit -m "keep" >/dev/null 2>&1)
 slice_pr "slice-pr takes a real change on to push" 1 "zaf stub: do push $undone"
 
-# workspace-drop removes nothing through a symbolic link in the slice's path.
-linked=feature/release-0.3-1-5
-mkdir -p "$tmp/target/.jj"
-ln -s "$tmp/target" "$root/.zaf/workspaces/$linked"
-expect "workspace-drop refuses a symbolic link" 1 "is a symbolic link" workspace-drop "$linked"
-[ -d "$tmp/target/.jj" ] && ok "the link's target stays" || fail "the link's target stays" "$tmp/target is gone"
+# merge-base --keep twice before a commit merges the base once: the first base
+# is no third parent when the base has moved again.
+twice=feature/release-0.3-1-8
+twice_dir="$root/.zaf/workspaces/$twice"
+(cd "$root" && jj bookmark create base2 -r base >/dev/null 2>&1 && jj workspace add --name "$twice" -r base2 "$twice_dir" >/dev/null 2>&1)
+(cd "$twice_dir" && echo own >own.txt && jj commit -m "own" >/dev/null 2>&1 && jj bookmark create "$twice" -r @- >/dev/null 2>&1 && echo more >more.txt)
+for step in one two; do
+    (cd "$root" && jj new base2 -m "base2 $step" >/dev/null 2>&1 && echo "$step" >"base2-$step.txt" && jj commit -m "base2 $step" >/dev/null 2>&1 && jj bookmark set base2 -r @- >/dev/null 2>&1)
+    expect "merge-base --keep merges base move $step" 0 "merged base2 into $twice cleanly" merge-base "$twice" base2 --keep
+done
+parents="$(cd "$twice_dir" && jj log --no-graph -r 'parents(@)' -T '"x"')"
+[ "$parents" = "xx" ] && ok "two --keep merges leave two parents" || fail "two --keep merges leave two parents" "parents: $parents"
 
 [ "$failures" -eq 0 ] || exit 1

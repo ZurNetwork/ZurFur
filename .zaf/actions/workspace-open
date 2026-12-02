@@ -93,7 +93,7 @@ fi
 
 # Open already: handed back as it stands, on whatever base it was opened on, but only when jj
 # holds it under the slice's name, so a later step never works in another workspace. The base is
-# merged into it at slice-merge, never rebased under it, so nothing here changes it.
+# merged into it by `sync-base`, never rebased under it, so nothing here changes it.
 if [ -e "$dir" ]; then
     if [ -n "$held" ]; then
         echo "$dir"
