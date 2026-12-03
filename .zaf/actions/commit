@@ -1,14 +1,21 @@
 #!/bin/sh
-# zaf description: commit a slice's work in its jj workspace as `[release-<version>] <message>` ending with the Co-Authored-By line, move the slice's bookmark onto the commit and hand back the commit id
-# zaf 1: refused: the arguments are not <slice> <message>, ZAF_VERSION is unset or not a version, nothing to commit, the slice has no jj workspace, or the slice name leaves the workspaces directory or is not a task branch or is the base
+# zaf description: commit a slice's work in its jj workspace as `[release-<version>] <message>` ending with the Co-Authored-By line, move the slice's bookmark onto the commit and hand back the commit id; with --empty, add a new commit that holds only the message, on top of the latest one
+# zaf 1: refused: the arguments are not <slice> <message> [--empty], ZAF_VERSION is unset or not a version, nothing to commit, the slice has no jj workspace, or the slice name leaves the workspaces directory or is not a task branch or is the base; with --empty, the workspace holds uncommitted work or its latest commit is already empty
 # zaf 2: a backend failed (jj is missing or refused)
 # zaf mode: 750
-# zaf group: team
+# zaf group: team, release, implement, fix
+# zaf vcs: jj
 slice=$1
 message=$2
+empty_commit=false
+
+if [ "$#" -eq 3 ] && [ "$3" = "--empty" ]; then
+    empty_commit=true
+    set -- "$1" "$2"
+fi
 
 if [ -z "$ZAF_ROOT" ] || [ "$#" -ne 2 ]; then
-    echo "usage: commit <slice> <message>, with ZAF_ROOT and ZAF_VERSION set" >&2
+    echo "usage: commit <slice> <message> [--empty], with ZAF_ROOT and ZAF_VERSION set" >&2
     exit 1
 fi
 
@@ -95,7 +102,18 @@ fi
 
 # jj snapshots the working copy first, so a file just written counts as work.
 empty=$(jj --no-pager --color=never log --no-graph -r @ -T empty) || exit 2
-if [ "$empty" = "true" ]; then
+if [ "$empty_commit" = "true" ]; then
+    # An empty commit holds only the message: refused over work, and over a latest commit with none.
+    if [ "$empty" != "true" ]; then
+        echo "uncommitted work in $slice: --empty commits nothing but the message" >&2
+        exit 1
+    fi
+    latest=$(jj --no-pager --color=never log --no-graph -r @- -T empty) || exit 2
+    if [ "$latest" = "true" ]; then
+        echo "the latest commit of $slice is already empty" >&2
+        exit 1
+    fi
+elif [ "$empty" = "true" ]; then
     echo "nothing to commit for $first" >&2
     exit 1
 fi

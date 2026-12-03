@@ -3,7 +3,8 @@
 # zaf 1: refused: the arguments are not <slice> <base>, the slice's directory is not a jj workspace or is not the one jj holds under the slice's name, jj holds the slice's workspace at another directory, the base is not on origin, or the slice name leaves the workspaces directory or is not a task branch or is the base
 # zaf 2: a backend failed (jj is missing or refused, or the fetch failed)
 # zaf mode: 750
-# zaf group: team
+# zaf group: team, release, implement, fix
+# zaf vcs: jj
 slice=$1
 base=$2
 
@@ -92,7 +93,7 @@ fi
 
 # Open already: handed back as it stands, on whatever base it was opened on, but only when jj
 # holds it under the slice's name, so a later step never works in another workspace. The base is
-# merged into it at slice-merge, never rebased under it, so nothing here changes it.
+# merged into it by `sync-base`, never rebased under it, so nothing here changes it.
 if [ -e "$dir" ]; then
     if [ -n "$held" ]; then
         echo "$dir"

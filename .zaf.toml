@@ -45,7 +45,7 @@ tests = "sh scripts/zaf-tests.sh {name}"
 
 # The teams pack, installed from the ways marketplace on GitHub (ProgrammingCheetah/ways).
 [pack]
-tag = "2.0.0"
+tag = "2.7.0"
 
 [runners.claude]
 command = "claude -p {prompt} --model {model} --add-dir {root}"
@@ -57,32 +57,38 @@ effort = "high"
 profile = "lean"
 turns = 60
 
-[roles.team]
-model = "opus"
-effort = "xhigh"
-profile = "build"
-turns = 200
-batch = 4
+# The roles the 2.5 phase actions run as, at zaf's standard values. The machine actions' groups
+# name them, so each needs a table here for `zaf doctor` to accept the group.
+[roles.implement]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 150
 
-# The machine actions' groups name these roles (`release`, and the phase roles `implement` and
-# `fix`), so each needs a table here for `zaf doctor` to accept the group.
+[roles.fix]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 150
+
+[roles.merge]
+model = "sonnet"
+effort = "high"
+profile = "lean"
+turns = 1
+
 [roles.release]
 model = "opus"
 effort = "xhigh"
 profile = "build"
 turns = 200
 
-[roles.implement]
-model = "sonnet"
-effort = "high"
-profile = "lean"
-turns = 60
-
-[roles.fix]
-model = "sonnet"
-effort = "high"
-profile = "lean"
-turns = 60
+[roles.team]
+model = "opus"
+effort = "xhigh"
+profile = "build"
+turns = 200
+batch = 4
 
 # CodeQL (default setup) and CodeRabbit run on PRs into main only, so neither is a slice step.
 [check.pr]
@@ -97,12 +103,14 @@ steps = ["ci"]
 # also catches a few commit messages that hold "push"; that is known and accepted. `jj util exec`
 # runs any program, and flags can sit between `util` and `exec`, so `jj util` is denied whole:
 # instances have no use for any of it. The `gh api` lines are a
-# raw merge through the REST endpoint (`.../pulls/<n>/merge`) or the GraphQL mutation.
+# raw merge through the REST endpoint (`.../pulls/<n>/merge`) or the GraphQL mutation, and
+# `zaf forge merge` is the merge `pr-merge` runs after its checks, refused when called bare.
 [forbidden]
 commands = [
     "gh pr merge",
     "gh api *pulls/*/merge",
     "gh api *mergePullRequest*",
+    "zaf forge merge",
     "zaf do pr-merge",
     "zaf do --tier machine pr-merge",
     "zaf do --more pr-merge",

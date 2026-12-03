@@ -3,7 +3,9 @@
 # (a rewritten pushed commit is refused; a forward commit and a base merge
 # push), and the task-branch check of `commit`, `push`, `pr-open`,
 # `workspace-open`, `workspace-drop` and `merge-base` (main and the integration
-# branch are refused before anything runs). The push fixtures
+# branch are refused before anything runs), `merge-base --probe` (it answers
+# and keeps nothing), `slice-pr`'s net-change check and `workspace-drop`'s
+# symbolic-link check. The push fixtures
 # use a scratch jj repo and a local bare origin, never the real one, and a
 # copy of `push` whose build slot is a stub, so a gate that already holds a
 # slot never waits on another. Run directly, or via `just scripts-test`.
@@ -24,11 +26,12 @@ fail() {
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# A gh that always fails comes first on PATH, so no action under test can
-# reach the real repository.
+# A gh and a zaf that always fail come first on PATH, so no action under test
+# can reach the real repository, through gh or through `zaf forge`.
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\necho "gh stub: $*" >&2\nexit 1\n' >"$tmp/bin/gh"
-chmod +x "$tmp/bin/gh"
+printf '#!/bin/sh\necho "zaf stub: $*" >&2\nexit 1\n' >"$tmp/bin/zaf"
+chmod +x "$tmp/bin/gh" "$tmp/bin/zaf"
 PATH="$tmp/bin:$PATH"
 export PATH
 
@@ -65,11 +68,22 @@ expect "pr-open refuses its own base" 1 "is the base" pr-open feature/release-0-
 export ZAF_BASE=feature/release-0.3
 expect "pr-open refuses a slice of another release" 1 "is not a task branch of release 0.3" pr-open feature/release-0.4-1-2 feature/release-0.3 title body
 expect "pr-open refuses a base other than ZAF_BASE" 1 "is not ZAF_BASE" pr-open feature/release-0.3-1-2 main title body
-expect "pr-open reaches only the stub gh" 2 "gh stub: pr list" pr-open feature/release-0.3-1-2 feature/release-0.3 title body
+expect "pr-open reaches only the stub zaf" 2 "zaf stub: forge open -- feature/release-0.3-1-2 feature/release-0.3 [release-0.3] title" pr-open feature/release-0.3-1-2 feature/release-0.3 title body
+expect "pr-merge reads only through the stub gh" 2 "gh stub: pr view 7" pr-merge 7
+expect "merge-base refuses an option it does not know" 2 "usage: merge-base <slice> <base> [--keep | --probe]" merge-base feature/release-0.3-1-2 feature/release-0.3 --force
+expect "commit refuses an option it does not know" 1 "usage: commit <slice> <message> [--empty]" commit feature/release-0.3-1-2 message --all
 export ZAF_BASE=feature/release-0-3-1
 expect "push refuses the base" 1 "is the base" push feature/release-0-3-1
 expect "commit refuses the base" 1 "is the base" commit feature/release-0-3-1 message
 unset ZAF_BASE ZAF_VERSION
+
+# workspace-drop removes nothing through a symbolic link in the slice's path;
+# the check comes before any jj call, so it runs where jj is missing too.
+linked=feature/release-0.3-1-5
+mkdir -p "$tmp/target/.jj" "$tmp/root/.zaf/workspaces/feature"
+ln -s "$tmp/target" "$tmp/root/.zaf/workspaces/$linked"
+expect "workspace-drop refuses a symbolic link" 1 "is a symbolic link" workspace-drop "$linked"
+[ -d "$tmp/target/.jj" ] && ok "the link's target stays" || fail "the link's target stays" "$tmp/target is gone"
 
 if ! command -v jj >/dev/null 2>&1; then
     echo "skip (no jj): the push fixtures"
@@ -162,5 +176,44 @@ taken=feature/release-0.3-1-4
 )
 expect "workspace-open refuses a slice jj holds elsewhere" 1 "jj holds workspace $moved at $tmp/elsewhere" workspace-open "$moved" base
 expect "workspace-open refuses another workspace at the slice's directory" 1 "is jj workspace another, not $taken" workspace-open "$taken" base
+
+# merge-base --probe answers and keeps nothing: a base that merges cleanly is
+# quiet, one that conflicts names the paths, and the slice's head stays put.
+(cd "$root" && jj new base -m "base moves again" >/dev/null 2>&1 && echo c >base2.txt && jj commit -m "base moves again" >/dev/null 2>&1 && jj bookmark set base -r @- >/dev/null 2>&1)
+before="$(slice_head)"
+expect "merge-base --probe passes a clean merge" 0 "" merge-base "$slice" base --probe
+[ "$(slice_head)" = "$before" ] && ok "a clean probe leaves the slice's head" || fail "a clean probe leaves the slice's head" "head at $(slice_head)"
+(cd "$root" && jj new base -m "base conflicts" >/dev/null 2>&1 && echo theirs >work.txt && jj commit -m "base conflicts" >/dev/null 2>&1 && jj bookmark set base -r @- >/dev/null 2>&1)
+expect "merge-base --probe names a conflict" 1 "work.txt" merge-base "$slice" base --probe
+[ "$(slice_head)" = "$before" ] && ok "a conflicted probe leaves the slice's head" || fail "a conflicted probe leaves the slice's head" "head at $(slice_head)"
+
+# slice-pr publishes only a net change against the base: a commit a later one
+# undoes is none, and a real change reaches `push` (the stub zaf, which fails).
+undone=feature/release-0.3-1-6
+undone_dir="$root/.zaf/workspaces/$undone"
+printf '[board]\nrepo = "example/board"\n' >"$root/.zaf.toml"
+(cd "$root" && jj workspace add --name "$undone" -r base "$undone_dir" >/dev/null 2>&1)
+(cd "$undone_dir" && echo x >undone.txt && jj commit -m "add" >/dev/null 2>&1 && rm undone.txt && jj commit -m "undo" >/dev/null 2>&1)
+slice_pr() {
+    name="$1" want="$2" text="$3"
+    ZAF_SLICE="$undone" ZAF_BASE=base ZAF_TASK_TITLE=title expect "$name" "$want" "$text" slice-pr 7
+}
+slice_pr "slice-pr refuses a slice whose commits undo each other" 1 "has no change against base"
+ZAF_SLICE=../.. ZAF_BASE=base ZAF_TASK_TITLE=title expect "slice-pr refuses a slice name that leaves the workspaces directory" 1 "is not a relative path" slice-pr 7
+(cd "$undone_dir" && echo y >kept.txt && jj commit -m "keep" >/dev/null 2>&1)
+slice_pr "slice-pr takes a real change on to push" 1 "zaf stub: do push $undone"
+
+# merge-base --keep twice before a commit merges the base once: the first base
+# is no third parent when the base has moved again.
+twice=feature/release-0.3-1-8
+twice_dir="$root/.zaf/workspaces/$twice"
+(cd "$root" && jj bookmark create base2 -r base >/dev/null 2>&1 && jj workspace add --name "$twice" -r base2 "$twice_dir" >/dev/null 2>&1)
+(cd "$twice_dir" && echo own >own.txt && jj commit -m "own" >/dev/null 2>&1 && jj bookmark create "$twice" -r @- >/dev/null 2>&1 && echo more >more.txt)
+for step in one two; do
+    (cd "$root" && jj new base2 -m "base2 $step" >/dev/null 2>&1 && echo "$step" >"base2-$step.txt" && jj commit -m "base2 $step" >/dev/null 2>&1 && jj bookmark set base2 -r @- >/dev/null 2>&1)
+    expect "merge-base --keep merges base move $step" 0 "merged base2 into $twice cleanly" merge-base "$twice" base2 --keep
+done
+parents="$(cd "$twice_dir" && jj log --no-graph -r 'parents(@)' -T '"x"')"
+[ "$parents" = "xx" ] && ok "two --keep merges leave two parents" || fail "two --keep merges leave two parents" "parents: $parents"
 
 [ "$failures" -eq 0 ] || exit 1
