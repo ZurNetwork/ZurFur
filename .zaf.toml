@@ -45,7 +45,7 @@ tests = "sh scripts/zaf-tests.sh {name}"
 
 # The teams pack, installed from the ways marketplace on GitHub (ProgrammingCheetah/ways).
 [pack]
-tag = "2.5.0"
+tag = "2.7.0"
 
 [runners.claude]
 command = "claude -p {prompt} --model {model} --add-dir {root}"
