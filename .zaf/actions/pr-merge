@@ -1,9 +1,9 @@
 #!/bin/sh
 # zaf description: merge a pull request into any base but main with a merge commit, only once every check on it has passed and only at the head commit named with --match-head-commit <sha> when one is given; one already merged is quiet; a merge refused for a moved base is retried up to three times, 15 seconds apart
 # zaf 1: refused: the arguments are not <pr> [--squash] [--match-head-commit <sha>], the pull request is into main (merges into main are not zaf's), --squash was given for a base that takes a merge commit, a check is failing or pending or none has reported, the pull request conflicts or is closed unmerged, or the forge refuses the merge (a head other than the named one is refused)
-# zaf 2: a backend failed (gh is missing or refused to read the pull request, or printed no state)
+# zaf 2: a backend failed (gh is missing or refused to read the pull request, or printed no state, the manifest names no forge, or the forge is unreachable)
 # zaf mode: 750
-# zaf group: team
+# zaf group: team, release, merge
 pr=$1
 
 if [ -z "$ZAF_ROOT" ] || [ "$#" -lt 1 ]; then
@@ -24,7 +24,7 @@ shift
 
 # The strategy, and the head commit the merge is pinned to. With one, the forge refuses the merge
 # when the pull request's head is any other commit, so a push after CI is never merged unchecked.
-strategy=--merge
+strategy=
 pin=
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -59,6 +59,7 @@ delay=15
 
 # The forge repository the manifest names, the first manifest that names one, in the order zaf
 # reads them. With none, gh works the repository out from the root's remotes, as it does by hand.
+# Only the read below uses it: the merge itself is zaf's, which reads the manifest on its own.
 forge_repo() {
     for manifest in "$ZAF_ROOT/.zaf.toml" "$ZAF_ROOT/.zaf/config.toml" "$ZAF_ROOT/ZAF.toml"; do
         [ -f "$manifest" ] || continue
@@ -168,27 +169,28 @@ if [ "$mergeable" = CONFLICTING ]; then
     exit 1
 fi
 
+# The merge is zaf's, with the head it is pinned to. The strategy is always a merge commit here:
+# `--squash` was refused above.
+set -- "$pr"
 if [ -n "$pin" ]; then
-    set -- --match-head-commit "$pin" "$@"
+    set -- "$@" --match-head-commit "$pin"
 fi
 
-# Parallel merges move the base under each other and leave the forge briefly unable to merge.
-# Only those two refusals are worth waiting for; any other is final.
+# Parallel merges move the base under each other and leave the forge briefly unable to merge:
+# zaf says `not mergeable yet` for those, and only those are worth waiting for; any other
+# refusal is final.
 tries=0
 while :; do
-    if output=$(gh pr merge "$pr" "$strategy" "$@" 2>&1); then
+    if output=$(zaf forge merge "$@" 2>&1); then
         exit 0
     else
         status=$?
     fi
-    case $status in
-        126 | 127)
-            echo "gh cannot run: $output" >&2
-            exit 2
-            ;;
-    esac
     printf '%s\n' "$output" >&2
-    if ! printf '%s\n' "$output" | grep -qiE 'Base branch was modified|not mergeable'; then
+    if [ "$status" -ne 1 ]; then
+        exit 2
+    fi
+    if ! printf '%s\n' "$output" | grep -q 'not mergeable yet'; then
         exit 1
     fi
     if [ "$tries" -ge "$retries" ]; then

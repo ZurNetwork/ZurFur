@@ -3,8 +3,9 @@
 # zaf 1: refused: uncommitted work, a backward or sideways move of the bookmark, origin's bookmark not an ancestor of the slice (the push would rewrite a pushed commit), a remote with work the slice lacks, fmt, clippy, a hand-typed migration name or a private paper stopped the push, no workspace for the slice, or a slice name that is not a workspace path or a task branch, or is the base
 # zaf 2: a backend failed (jj, cargo or the build slot is missing or refused, or a papers check could not run)
 # zaf mode: 750
-# zaf group: team
+# zaf group: team, release, implement, fix, merge
 # zaf timeout: 60
+# zaf vcs: jj
 slice=$1
 
 if [ -z "$ZAF_ROOT" ] || [ "$#" -ne 1 ]; then

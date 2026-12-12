@@ -1,9 +1,10 @@
 #!/bin/sh
 # zaf description: drop a slice's jj workspace: snapshot what is on disk, forget the workspace from the root when jj holds it at the slice's directory, remove that directory (target/ included) when it is a jj workspace, and any empty parents; the bookmark stays; one already gone is quiet
-# zaf 1: refused: the arguments are not <slice>, the slice name leaves the workspaces directory or is not a task branch or is the base, jj holds the slice's workspace at another directory, another jj workspace is at the slice's directory, or the directory is not a jj workspace; nothing was dropped
+# zaf 1: refused: the arguments are not <slice>, the slice name leaves the workspaces directory or is not a task branch or is the base, a part of its path is a symbolic link, jj holds the slice's workspace at another directory, another jj workspace is at the slice's directory, or the directory is not a jj workspace; nothing was dropped
 # zaf 2: a backend failed (jj is missing or refused, the snapshot failed, or the directory could not be removed)
 # zaf mode: 750
-# zaf group: team
+# zaf group: team, release, merge
+# zaf vcs: jj
 slice=$1
 
 if [ -z "$ZAF_ROOT" ] || [ "$#" -ne 1 ]; then
@@ -53,6 +54,17 @@ fi
 
 workspaces=$ZAF_ROOT/.zaf/workspaces
 dir=$workspaces/$slice
+
+# `rm -rf` follows a symbolic link in the middle of a path, so no part of the slice's path below
+# the workspaces directory may be one: the removal would land somewhere else.
+part=$slice
+while [ "$part" != "." ]; do
+    if [ -L "$workspaces/$part" ]; then
+        echo "$workspaces/$part is a symbolic link; a slice's path has none; nothing was dropped" >&2
+        exit 1
+    fi
+    part=$(dirname "$part")
+done
 
 # Root commands never snapshot the root's own working copy: it is someone else's checkout.
 root_jj() {
